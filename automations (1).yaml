@@ -1640,20 +1640,35 @@
         value: "{{ trigger.to_state.state }}"
   mode: single
  
+ 
  # =========================================================
 # automations_administrativa.yaml — Área Administrativa
 # =========================================================
-# Pegar al final de tu automations.yaml existente.
+# Reemplaza TODA la sección del Área Administrativa de tu
+# automations.yaml (desde este encabezado hasta el final).
+#
+# CAMBIOS RESPECTO A LA VERSIÓN ANTERIOR:
+#   1) Las 4 reglas de corte por zona tienen un tiempo de
+#      confirmación (5 s en corriente, 3 s en tensión), para no
+#      cortar por picos de arranque de los aires ni por
+#      transitorios breves.
+#   2) La falla general ya no usa "> 20 A en ambas zonas".
+#      Ahora se activa por:
+#        a) Sobrecarga del conjunto: AA + OD > 43 A durante 5 s
+#           (corriente de diseño del área: 8.450 W ≈ 42,7 A).
+#        b) Falla de acometida: tensión fuera de 200–240 V en
+#           ambas zonas a la vez durante 3 s.
+#      Así, una falla solo en la Oficina del Director ya no
+#      corta también el Área Administrativa.
 
 # =========================================================
 # PROTECCIÓN ELÉCTRICA — SIEMPRE ACTIVA, EN CUALQUIER MODO
 # =========================================================
 # Cada BASIC-1GSP protege su propia zona de forma independiente.
-# Si AMBAS zonas muestran corriente elevada AL MISMO TIEMPO, se
-# interpreta como una falla en la acometida general (no en un
-# circuito puntual) y se cortan las dos juntas. Ningún corte se
-# restablece solo — requiere reposición manual del switch
-# correspondiente.
+# Si el CONJUNTO supera la corriente de diseño del área, o si la
+# tensión es anormal en AMBAS zonas al mismo tiempo, se interpreta
+# como una falla en la acometida general y se cortan las dos zonas.
+# Ningún corte se restablece solo — requiere reposición manual.
 #
 # Los cortes se registran en dos ayudantes (input_boolean):
 #   input_boolean.corte_aa_administrativa / input_boolean.corte_od_administrativa
@@ -1665,12 +1680,14 @@
 #   Zona AA: I_B ≈ 28,8 A < corte 30 A < cabecera 32 A
 #   Zona OD: I_B ≈ 9,8 A  < corte 22 A < cabecera 25 A
 #   Tensión: corte por debajo de 200 V o por encima de 240 V
+#   Conjunto: corte total por encima de 43 A (I_B del área ≈ 42,7 A)
 # Cada corte apaga también el termostato (climate) de su zona, para
 # que el generic_thermostat no vuelva a encender el aire mientras
-# la falla esté activa.
+# la falla esté activa. La iluminación nunca se corta (circuito C-1
+# fuera de los BASIC-1GSP).
 
 # ---------------------------------------------------------
-# Zona Área Administrativa: tensión fuera de rango
+# Zona Área Administrativa: tensión fuera de rango (3 s)
 # ---------------------------------------------------------
 - id: administrativa_proteccion_aa_tension
   alias: "Administrativa - ⚠️ Zona AA: tensión anormal"
@@ -1678,9 +1695,11 @@
     - platform: numeric_state
       entity_id: sensor.voltaje_aa
       below: 200
+      for: "00:00:03"
     - platform: numeric_state
       entity_id: sensor.voltaje_aa
       above: 240
+      for: "00:00:03"
   action:
     - service: input_boolean.turn_on
       target:
@@ -1709,11 +1728,11 @@
     - service: persistent_notification.create
       data:
         title: "⚠️ Área Administrativa - Tensión anormal"
-        message: "Corte de la zona Área Administrativa activado (BASIC-1GSP AA). Revisar antes de reponer manualmente input_boolean.corte_aa_administrativa."
+        message: "Tensión fuera de 200–240 V durante más de 3 s. Corte de la zona Área Administrativa activado (BASIC-1GSP AA). Revisar antes de reponer manualmente input_boolean.corte_aa_administrativa."
   mode: single
 
 # ---------------------------------------------------------
-# Zona Área Administrativa: sobrecorriente propia
+# Zona Área Administrativa: sobrecorriente propia (> 30 A, 5 s)
 # ---------------------------------------------------------
 - id: administrativa_proteccion_aa_corriente
   alias: "Administrativa - ⚠️ Zona AA: sobrecorriente (>30 A)"
@@ -1721,6 +1740,7 @@
     - platform: numeric_state
       entity_id: sensor.corriente_aa
       above: 30
+      for: "00:00:05"
   action:
     - service: input_boolean.turn_on
       target:
@@ -1749,11 +1769,11 @@
     - service: persistent_notification.create
       data:
         title: "⚠️ Área Administrativa - Sobrecorriente"
-        message: "Corriente de la zona AA por encima de 30A (interruptor de cabecera y BASIC-1GSP: 32A). Corte activado. Revisar antes de reponer manualmente input_boolean.corte_aa_administrativa."
+        message: "Corriente de la zona AA por encima de 30 A durante más de 5 s (interruptor de cabecera y BASIC-1GSP: 32 A). Corte activado. Revisar antes de reponer manualmente input_boolean.corte_aa_administrativa."
   mode: single
 
 # ---------------------------------------------------------
-# Zona Oficina del Director: tensión fuera de rango
+# Zona Oficina del Director: tensión fuera de rango (3 s)
 # ---------------------------------------------------------
 - id: administrativa_proteccion_od_tension
   alias: "Administrativa - ⚠️ Zona OD: tensión anormal"
@@ -1761,9 +1781,11 @@
     - platform: numeric_state
       entity_id: sensor.voltaje_od
       below: 200
+      for: "00:00:03"
     - platform: numeric_state
       entity_id: sensor.voltaje_od
       above: 240
+      for: "00:00:03"
   action:
     - service: input_boolean.turn_on
       target:
@@ -1787,11 +1809,11 @@
     - service: persistent_notification.create
       data:
         title: "⚠️ Oficina del Director - Tensión anormal"
-        message: "Corte de la zona Oficina del Director activado (BASIC-1GSP OD). Revisar antes de reponer manualmente input_boolean.corte_od_administrativa."
+        message: "Tensión fuera de 200–240 V durante más de 3 s. Corte de la zona Oficina del Director activado (BASIC-1GSP OD). Revisar antes de reponer manualmente input_boolean.corte_od_administrativa."
   mode: single
 
 # ---------------------------------------------------------
-# Zona Oficina del Director: sobrecorriente propia
+# Zona Oficina del Director: sobrecorriente propia (> 22 A, 5 s)
 # ---------------------------------------------------------
 - id: administrativa_proteccion_od_corriente
   alias: "Administrativa - ⚠️ Zona OD: sobrecorriente (>22 A)"
@@ -1799,6 +1821,7 @@
     - platform: numeric_state
       entity_id: sensor.corriente_od
       above: 22
+      for: "00:00:05"
   action:
     - service: input_boolean.turn_on
       target:
@@ -1822,21 +1845,33 @@
     - service: persistent_notification.create
       data:
         title: "⚠️ Oficina del Director - Sobrecorriente"
-        message: "Corriente de la zona OD por encima de 22A (interruptor de cabecera: 25A). Corte activado. Revisar antes de reponer manualmente input_boolean.corte_od_administrativa."
+        message: "Corriente de la zona OD por encima de 22 A durante más de 5 s (interruptor de cabecera: 25 A). Corte activado. Revisar antes de reponer manualmente input_boolean.corte_od_administrativa."
   mode: single
 
 # ---------------------------------------------------------
-# FALLA GENERAL: ambas zonas con corriente elevada a la vez
-# -> se interpreta como problema en la acometida general,
-# se cortan las 2 zonas juntas
+# FALLA GENERAL: sobrecarga del conjunto o tensión anormal en
+# ambas zonas a la vez -> posible problema en la acometida
+# general; se cortan las 2 zonas juntas
 # ---------------------------------------------------------
 - id: administrativa_proteccion_general
   alias: "Administrativa - 🔴 Falla general (ambas zonas), corte total"
   trigger:
+    # a) Sobrecarga del conjunto: la suma de ambas zonas supera la
+    #    corriente de diseño del área (8.450 W ≈ 42,7 A)
     - platform: template
       value_template: >
-        {{ states('sensor.corriente_aa')|float(0) > 20
-           and states('sensor.corriente_od')|float(0) > 20 }}
+        {{ (states('sensor.corriente_aa')|float(0)
+            + states('sensor.corriente_od')|float(0)) > 43 }}
+      for: "00:00:05"
+    # b) Falla de acometida: tensión fuera de rango en ambas zonas
+    #    a la vez (si un sensor no está disponible, se toma 220 V
+    #    para no provocar un corte falso)
+    - platform: template
+      value_template: >
+        {% set va = states('sensor.voltaje_aa')|float(220) %}
+        {% set vo = states('sensor.voltaje_od')|float(220) %}
+        {{ (va < 200 or va > 240) and (vo < 200 or vo > 240) }}
+      for: "00:00:03"
   action:
     - service: input_boolean.turn_on
       target:
@@ -1873,7 +1908,7 @@
     - service: persistent_notification.create
       data:
         title: "🔴 ALERTA GENERAL - Falla en la acometida"
-        message: "Ambas zonas (AA y OD) muestran corriente elevada simultáneamente: posible falla en la acometida general del Área Administrativa. Corte total activado. Requiere revisión antes de reponer ambos switches manualmente."
+        message: "Sobrecarga del conjunto (más de 43 A entre ambas zonas) o tensión anormal en ambas zonas a la vez: posible falla en la acometida general del Área Administrativa. Corte total activado. Requiere revisión antes de reponer ambos indicadores manualmente."
   mode: single
 
 # =========================================================
@@ -2008,7 +2043,7 @@
 
 # =========================================================
 # ACTUADOR: aplica el modo elegido (no actúa si hay un corte
-# general activo, hasta que se resuelva la falla)
+# activo, hasta que se resuelva la falla)
 # =========================================================
 - id: administrativa_aplicar_modo
   alias: "Administrativa - Aplicar modo seleccionado"
