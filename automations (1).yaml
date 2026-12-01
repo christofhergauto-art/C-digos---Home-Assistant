@@ -1092,6 +1092,12 @@
     - platform: numeric_state
       entity_id: sensor.temperatura_multiusos
       above: 29
+  condition:
+    - condition: not
+      conditions:
+        - condition: state
+          entity_id: input_select.multiusos_modo_salon
+          state: "Emergencia"
   action:
     - service: climate.set_hvac_mode
       target:
@@ -1111,6 +1117,7 @@
         temperature: 25
   mode: single
 
+
 # ---------------------------------------------------------
 # 4) CO2 alto: ventilar
 # ---------------------------------------------------------
@@ -1120,6 +1127,12 @@
     - platform: numeric_state
       entity_id: sensor.co2_multiusos
       above: 1000
+  condition:
+    - condition: not
+      conditions:
+        - condition: state
+          entity_id: input_select.multiusos_modo_salon
+          state: "Emergencia"
   action:
     - service: fan.turn_on
       target:
@@ -1133,7 +1146,6 @@
         title: "Multiusos - Calidad de aire"
         message: "Nivel de CO2 elevado. Se encendieron los ventiladores para ventilar."
   mode: single
-
 # =========================================================
 # ACTUADOR: aplica el modo elegido en el selector
 # =========================================================
@@ -1499,12 +1511,39 @@
         entity_id: input_select.multiusos_modo_salon
       data:
         option: "Emergencia"
+    - service: light.turn_on
+      target:
+        entity_id:
+          - light.multiusos_iluminacion_zona_1
+          - light.multiusos_iluminacion_zona_2
+          - light.multiusos_iluminacion_zona_3
+          - light.multiusos_iluminacion_zona_4
+    - service: climate.set_hvac_mode
+      target:
+        entity_id:
+          - climate.aire_multiusos_1
+          - climate.aire_multiusos_2
+          - climate.aire_multiusos_3
+      data:
+        hvac_mode: "off"
+    - service: fan.turn_off
+      target:
+        entity_id:
+          - fan.multiusos_ventilador_1
+          - fan.multiusos_ventilador_2
+          - fan.multiusos_ventilador_3
+          - fan.multiusos_ventilador_4
+    - service: switch.turn_off
+      target:
+        entity_id:
+          - switch.multiusos_proyector
+          - switch.multiusos_audio
+          - switch.multiusos_microfonos
     - service: persistent_notification.create
       data:
         title: "🔥 ALERTA - Humo detectado en el Salón Multiusos"
         message: "Se activó el modo Emergencia: luces encendidas, aires y ventiladores apagados, sistema audiovisual apagado."
   mode: single
-
 # ---------------------------------------------------------
 # 7) Consumo eléctrico elevado (capacidad instalada: 12.500W)
 # ---------------------------------------------------------
@@ -2150,7 +2189,32 @@
               - fan.administrativa_ventilador_aa_2
               - fan.administrativa_ventilador_od_1
   mode: single
-
+- id: administrativa_reaplicar_modo_tras_reposicion
+  alias: "Administrativa - Reaplicar modo tras reposición manual"
+  trigger:
+    - platform: state
+      entity_id:
+        - input_boolean.corte_aa_administrativa
+        - input_boolean.corte_od_administrativa
+      to: "off"
+  condition:
+    - condition: state
+      entity_id: input_boolean.corte_aa_administrativa
+      state: "off"
+    - condition: state
+      entity_id: input_boolean.corte_od_administrativa
+      state: "off"
+  action:
+    - service: automation.trigger
+      target:
+        entity_id: automation.administrativa_aplicar_modo_seleccionado
+      data:
+        skip_condition: false
+    - service: persistent_notification.create
+      data:
+        title: "Área Administrativa - Reposición"
+        message: "Cortes repuestos manualmente. Se volvió a aplicar el modo {{ states('input_select.administrativa_modo') }}."
+  mode: single
 # =========================================================
 # SIMULACIÓN
 # =========================================================
